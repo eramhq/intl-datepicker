@@ -18,7 +18,7 @@ const STRING_ATTRS = [
   'disabled-dates', 'date-separator', 'max-dates',
   'months', 'date-format', 'caption-layout',
   'min-nights', 'max-nights', 'disabled-days-of-week', 'first-day-of-week',
-  'minute-step', 'hour-cycle', 'default-time',
+  'minute-step', 'hour-cycle', 'default-time', 'theme',
 ];
 
 // Boolean or string: `true` sets the bare attribute, a string passes through.
@@ -75,37 +75,29 @@ const IntlDatepicker = forwardRef(function IntlDatepicker(props, ref) {
     get selectedDates() { return elRef.current?.selectedDates; },
   }));
 
+  // Keep latest callbacks in a ref so inline handlers don't detach/re-attach
+  // DOM event listeners on every parent render.
+  const handlersRef = useRef(props);
+  handlersRef.current = props;
+
   useEffect(() => {
     const el = elRef.current;
     if (!el) return;
 
-    const handlers = {};
+    const handlers = {
+      'intl-select': (e) => handlersRef.current.onSelect?.(e.detail),
+      'intl-change': (e) => handlersRef.current.onChange?.(e.detail),
+      'intl-navigate': (e) => handlersRef.current.onNavigate?.(e.detail),
+      'intl-open': (e) => {
+        if (handlersRef.current.onOpen?.(e) === false) e.preventDefault();
+      },
+      'intl-close': (e) => {
+        if (handlersRef.current.onClose?.(e) === false) e.preventDefault();
+      },
+    };
 
-    if (props.onSelect) {
-      handlers['intl-select'] = (e) => props.onSelect(e.detail);
-      el.addEventListener('intl-select', handlers['intl-select']);
-    }
-    if (props.onChange) {
-      handlers['intl-change'] = (e) => props.onChange(e.detail);
-      el.addEventListener('intl-change', handlers['intl-change']);
-    }
-    if (props.onNavigate) {
-      handlers['intl-navigate'] = (e) => props.onNavigate(e.detail);
-      el.addEventListener('intl-navigate', handlers['intl-navigate']);
-    }
-    if (props.onOpen) {
-      handlers['intl-open'] = (e) => {
-        const result = props.onOpen(e);
-        if (result === false) e.preventDefault();
-      };
-      el.addEventListener('intl-open', handlers['intl-open']);
-    }
-    if (props.onClose) {
-      handlers['intl-close'] = (e) => {
-        const result = props.onClose(e);
-        if (result === false) e.preventDefault();
-      };
-      el.addEventListener('intl-close', handlers['intl-close']);
+    for (const [event, handler] of Object.entries(handlers)) {
+      el.addEventListener(event, handler);
     }
 
     return () => {
@@ -113,7 +105,7 @@ const IntlDatepicker = forwardRef(function IntlDatepicker(props, ref) {
         el.removeEventListener(event, handler);
       }
     };
-  }, [props.onSelect, props.onChange, props.onNavigate, props.onOpen, props.onClose]);
+  }, []);
 
   // Bucket each prop into one of: HTML attribute, JS-only property, or
   // standard DOM prop forwarded through createElement (className, style, id,
@@ -149,6 +141,8 @@ const IntlDatepicker = forwardRef(function IntlDatepicker(props, ref) {
       if (BOOLEAN_ATTRS.includes(attrName) || (BOOLEAN_OR_STRING_ATTRS.includes(attrName) && typeof val !== 'string')) {
         // Never pass `false`: React 18 would write the string "false".
         if (val) elementProps[attrName] = '';
+      } else if (attrName === 'disabled-dates' && Array.isArray(val)) {
+        elementProps[attrName] = JSON.stringify(val);
       } else if (val !== undefined && val !== null && val !== false) {
         elementProps[attrName] = String(val);
       }

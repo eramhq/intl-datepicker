@@ -61,6 +61,11 @@ export const DEFAULT_LABELS_EN = Object.freeze({
 });
 
 const labelRegistry = new Map();
+const labelListeners = new Set();
+
+export function onLabelsRegister(fn) {
+  labelListeners.add(fn);
+}
 
 /**
  * Register a built-in label set for a language code (e.g. 'fa', 'ar', 'he').
@@ -68,6 +73,7 @@ const labelRegistry = new Map();
  */
 export function registerLabels(lang, labels) {
   labelRegistry.set(lang, Object.freeze({ ...labels }));
+  for (const fn of labelListeners) fn(lang);
 }
 
 export function resolveLabels(locale, userOverrides) {

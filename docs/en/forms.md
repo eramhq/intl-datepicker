@@ -64,7 +64,7 @@ A required incomplete range is still present in `FormData` as its start date. It
 
 `form.reset()` restores the current `value` attribute, or empties the picker if there is none. Changes through `.value`, `setValue()`, and user selection do not replace that default. Changing the `value` attribute does replace it. Reset clears typed-input errors and does not emit `intl-change`.
 
-`disabled` blocks opening and disables the built-in input. A disabled ancestor fieldset is handled by the native form callback. `readonly` makes the built-in text input read-only and blocks normal trigger opening; it is not a security or immutability guarantee for programmatic calls or custom inputs. In the current implementation, inline calendars and external triggers have readonly limitations. See [troubleshooting](recipes.md#readonly-and-custom-inputs).
+`disabled` blocks opening, disables the built-in input, and omits the field from form submission. A disabled ancestor fieldset is handled by the native form callback. `readonly` keeps the field submitted with forms while blocking user changes across the built-in input, popup triggers, `open()`, external `for` inputs, inline clicks/keyboard selection, presets, and time selects; programmatic `.value` and `setValue()` calls still work, matching native inputs. See [troubleshooting](recipes.md#readonly-and-custom-inputs).
 
 ## Custom inputs
 
@@ -87,13 +87,6 @@ An existing input can open the picker using `for`:
   locale="en-GB" value="2026-03-15"></intl-datepicker>
 ```
 
-Here `for` is the external input's ID; the picker's own built-in input is hidden. The external input displays localized text after selection updates. It is an opening/display binding, not a full two-way typing or accessibility adapter: `allow-input` does not attach the built-in parsing/keyboard handlers to it. Its existing text may be parsed when binding, but an initial host value is not reliably mirrored on first connection; initialize the display explicitly if needed:
-
-```js
-import 'intl-datepicker';
-
-const picker = document.querySelector('intl-datepicker');
-document.querySelector('#arrival-display').value = picker.displayValue;
-```
+Here `for` is the external input's ID; the picker's own built-in input is hidden. On connection, an existing external input value is parsed if the picker is empty; otherwise the picker's initial `displayValue` is mirrored into the external input, and subsequent selections keep it updated. It is an opening/display binding, not a full two-way typing or accessibility adapter: `allow-input` does not attach the built-in parsing/keyboard handlers to it.
 
 Keep `name` on the picker and implement any additional external-input behavior in the application. For the usual form use case, prefer the first example.

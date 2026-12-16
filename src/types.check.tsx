@@ -2,13 +2,19 @@
 // Never imported at runtime.
 import { createRef } from 'react';
 import IntlDatepicker, { type IntlDatepickerRef } from './react/index.js';
-import type {
-  IntlDatepickerElement,
-  IntlDatepickerLabels,
-  DisabledDatesFilterFn,
-  MapDaysFn,
-  SelectDetail,
+import {
+  IntlDatepicker as IntlDatepickerClass,
+  register,
+  type IntlDatepickerElement,
+  type IntlDatepickerLabels,
+  type DisabledDatesFilterFn,
+  type MapDaysFn,
+  type SelectDetail,
 } from './intl-datepicker.js';
+
+register();
+const classCheck: typeof IntlDatepickerClass = IntlDatepickerClass;
+console.log(classCheck.formAssociated);
 
 // ── Element, properties and event map ──
 
@@ -42,6 +48,9 @@ const labels: IntlDatepickerLabels = {
 };
 el.labels = labels;
 el.labels = { nights: '{n} شب' };
+el.labels = '{"today":"Now"}';
+el.presets = '[{"label":"Week","value":"-7d/today"}]';
+el.theme = 'dark';
 // @ts-expect-error plural forms need `other`
 el.labels = { nights: { one: '{n} night' } };
 
@@ -66,7 +75,22 @@ export const booking = (
     disablePast
     disabledDaysOfWeek="fri,sat"
     mapDays={mapDays}
-    onChange={(detail) => console.log(detail.value, ref.current?.value)}
+    disabledDates={['2026-03-12/2026-03-13']}
+    theme="auto"
+    onChange={(detail) => console.log(detail.value, detail.start?.year, detail.end?.day, ref.current?.value)}
+  />
+);
+
+export const singleNarrowed = (
+  <IntlDatepicker
+    onChange={(detail) => console.log(detail.calendar?.year, detail.time?.hour)}
+  />
+);
+
+export const monthNarrowed = (
+  <IntlDatepicker
+    type="month"
+    onSelect={(detail) => console.log(detail.calendar?.month, detail.start, detail.end)}
   />
 );
 
@@ -89,7 +113,7 @@ export const oldAlias = <IntlDatepicker isDateDisabled={filter} />;
 
 // ── Raw custom element in JSX ──
 
-export const raw = <intl-datepicker type="range" min-nights="2" exclude-disabled="nights" disable-past />;
+export const raw = <intl-datepicker type="range" min-nights="2" exclude-disabled="nights" disable-past theme="light" />;
 export const rawTime = <intl-datepicker time minute-step="15" hour-cycle="24" default-time="09:00" />;
 
 // @ts-expect-error not a picker type

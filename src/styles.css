@@ -27,8 +27,19 @@
   position: relative;
 }
 
-@media (prefers-color-scheme: dark) {
+@supports (color: light-dark(white, black)) {
   :host {
+    --idp-bg: light-dark(#ffffff, #1f2937);
+    --idp-text: light-dark(#1f2937, #f9fafb);
+    --idp-border: light-dark(#d1d5db, #4b5563);
+    --idp-hover: light-dark(#f3f4f6, #374151);
+    --idp-range-bg: light-dark(#dbeafe, #1e3a5f);
+    --idp-muted: light-dark(#6b7280, #9ca3af);
+  }
+}
+
+@supports not (color: light-dark(white, black)) {
+  :host([theme="dark"]) {
     --idp-bg: #1f2937;
     --idp-text: #f9fafb;
     --idp-border: #4b5563;
@@ -37,6 +48,10 @@
     --idp-muted: #9ca3af;
   }
 }
+
+:host([theme="light"]) { color-scheme: light; }
+:host([theme="dark"]) { color-scheme: dark; }
+:host([theme="auto"]) { color-scheme: light dark; }
 
 [hidden] {
   display: none !important;
@@ -139,6 +154,11 @@
   pointer-events: none;
 }
 
+:host([readonly]) .idp-input-wrapper,
+:host([readonly]) .idp-input {
+  cursor: default;
+}
+
 .idp-input {
   border: none;
   background: transparent;
@@ -229,7 +249,8 @@
   min-height: 36px;
 }
 
-.idp-nav-btn[aria-disabled="true"] {
+.idp-nav-btn[aria-disabled="true"],
+.idp-footer-btn[aria-disabled="true"] {
   opacity: 0.35;
   cursor: not-allowed;
   background: none;

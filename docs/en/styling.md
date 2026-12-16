@@ -41,7 +41,7 @@ intl-datepicker {
 | `--idp-input-min-width` | `200px` |
 | `--idp-calendar-min-width` | `300px` |
 
-The built-in dark media query changes background, text, border, hover, range background, and muted colors. If your application has its own theme switch, set those variables together for each theme. Forced-colors and reduced-motion styles are included; preserve focus outlines and readable contrast in overrides.
+Colors use CSS `light-dark()` so the component inherits the host page's `color-scheme` (staying light on light-only pages even when the OS is in dark mode, and switching automatically on pages with `color-scheme: light dark` or `dark`). Use the `theme` attribute (`light`, `dark`, or `auto`) to override the color scheme for an individual picker. Forced-colors and reduced-motion styles are included; preserve focus outlines and readable contrast in overrides.
 
 ## Public shadow parts
 
@@ -80,6 +80,7 @@ intl-datepicker::part(input-wrapper) { border-width: 2px; }
 - `show-week-numbers` adds the locale's week numbers.
 - `caption-layout` is `button` by default, or `dropdown`, `dropdown-months`, `dropdown-years`. Dropdown captions apply to the single-panel day view; multiple panels use static month titles.
 - `show-alternate` displays a Gregorian equivalent when there is a single selected date (including month/year's selected day). It does not provide a range/week/multiple alternate summary.
+- `theme` (`light`, `dark`, or `auto`) overrides the color scheme for this picker instead of inheriting the page's `color-scheme`.
 - `no-animation` disables popup animations; reduced-motion preferences are also respected.
 
 Popover puts the popup in the browser's top layer. `--idp-z-index` only helps the fixed-position fallback; it cannot repair clipping or transformed containing blocks there. Use an unclipped container or `inline` if necessary.

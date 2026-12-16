@@ -46,7 +46,7 @@ attribute به نام `value` مقدار را بدون رویداد تنظیم �
 | `intl-navigate` | `NavigateDetail` وقتی جابه‌جایی کاربر، پنجره ماه‌های قابل مشاهده را تغییر دهد |
 | `intl-open`، `intl-close` | پیش از باز یا بسته شدن پنجره؛ قابل لغو و بدون داده کاربردی |
 
-اختصاص دوباره همان مقدار رشته‌ای با کد، `intl-change` نمی‌فرستد. انتخاب کاربر یا فعال کردن بازه آماده ممکن است حتی با رشته خروجی یکسان، آن را بفرستد. `clear()` در صورت تغییر، رویداد change می‌فرستد ولی select نمی‌فرستد؛ دکمه پاک کردن هم همین رفتار را دارد. مقدار اولیه، `setAttribute('value', ...)`، تغییر attributeهای تنظیم و بازنشانی فرم، رویداد change ندارند. `goToMonth()` هم navigate نمی‌فرستد.
+اختصاص دوباره یا انتخاب مجدد همان مقدار رشته‌ای، `intl-change` نمی‌فرستد (انتخاب مجدد کاربر همچنان `intl-select` می‌فرستد). `clear()` در صورت تغییر، رویداد change می‌فرستد ولی select نمی‌فرستد؛ دکمه پاک کردن هم همین رفتار را دارد. مقدار اولیه، `setAttribute('value', ...)`، تغییر attributeهای تنظیم و بازنشانی فرم، رویداد change ندارند. `goToMonth()` هم navigate نمی‌فرستد.
 
 ```js
 import 'intl-datepicker';
@@ -83,8 +83,8 @@ picker.setValue('2026-03-15');
 | API | کاربرد |
 | --- | --- |
 | `value`، `type`، `name` | خواندن و نوشتن مقدار، نوع انتخابگر و نام فیلد فرم |
-| `numerals`، `captionLayout`، `fixedWeeks` | تنظیم‌های نمایشی قابل خواندن و نوشتن که به attributeها متصل‌اند |
-| `labels`، `presets` | تنظیم شیء یا آرایه؛ زمان اجرا رشته JSON هم می‌پذیرد |
+| `numerals`، `captionLayout`، `fixedWeeks`، `theme` | تنظیم‌های نمایشی قابل خواندن و نوشتن که به attributeها متصل‌اند |
+| `labels`، `presets` | تنظیم شیء/آرایه یا رشته JSON |
 | `mapDays`، `disabledDatesFilter` | تنظیم تابع JavaScript؛ برای حذف null بدهید |
 | `displayValue` | متن محلی فقط‌خواندنی |
 | `calendarValue` | `CalendarDate` انتخاب‌شده برای روز، ماه و سال؛ در حالت‌های دیگر null |
@@ -93,7 +93,7 @@ picker.setValue('2026-03-15');
 | `valueAsDate` | مقدار `Date` بومی با ملاحظات منطقه زمانی بالا |
 | `getValue()` | داده ساختاریافته انتخاب یا null |
 | `setValue(string)`، `clear()` | تنظیم یا پاک کردن انتخاب |
-| `open()`، `close()` | کنترل پنجره؛ در حالت درون‌صفحه‌ای اثری ندارند و باز کردن در حالت disabled مسدود است |
+| `open()`، `close()` | کنترل پنجره؛ در حالت درون‌صفحه‌ای اثری ندارند و باز کردن در حالت disabled یا readonly مسدود است |
 | `goToMonth(year, month)` | نمایش ماه تقویم فعال؛ شماره ماه از ۱ شروع می‌شود؛ پس از اتصال عنصر فراخوانی کنید |
 | `form`، `validity`، `validationMessage`، `willValidate` | وضعیت بومی فرم از طریق ElementInternals |
 | `checkValidity()`، `reportValidity()` | بررسی اعتبار یا بررسی همراه با بازخورد مرورگر |
@@ -120,6 +120,4 @@ picker.setValue('2026-03');
 
 خروجی نمونه `3`، `2026-03-01` و `2026-03-31` است. پیش از دسترسی به فیلدهای ویژه، `SelectDetail` را با `type` محدود کنید و حالت پاک‌شده را در نظر بگیرید.
 
-ورودی تعریف نوع، `DatepickerType`، `DayOfWeekName`، `ExcludeDisabledMode`، `TimeGranularity`، `HourCycle`، `TimeOfDay`، `DateFormat`، `CaptionLayout`، هر ۶ رابط detail، `SelectDetail`، `NavigateDetail`، `DayInfo`، `MapDaysInput`، `MapDaysResult`، `MapDaysFn`، `RangePreset`، `DisabledDatesFilterFn`، `IntlDatepickerLabels`، `PluralLabel` و `IntlDatepickerEventMap` را صادر می‌کند. نگاشت نام عنصر و رویدادها هم گسترش داده می‌شود. ورودی React نوع‌های `IntlDatepickerProps` و `IntlDatepickerRef` را دارد.
-
-از `IntlDatepickerElement` به‌عنوان نوع استفاده کنید، نه سازنده زمان اجرا. ماژول JavaScript، `IntlDatepicker` و `register` را صادر می‌کند، اما تعریف نوع فعلی آن‌ها را اعلام نمی‌کند. همچنین setter تایپ‌شده `labels` و `presets` فقط شیء و آرایه می‌پذیرد، هرچند زمان اجرا رشته JSON هم می‌پذیرد. در TypeScript از import ثبت‌کننده و setter شیء یا آرایه استفاده کنید.
+ورودی تعریف نوع، کلاس `IntlDatepicker`، تابع `register()`، نام مستعار `IntlDatepickerElement`، `DatepickerType`، `DayOfWeekName`، `ExcludeDisabledMode`، `ThemeMode`، `TimeGranularity`، `HourCycle`، `TimeOfDay`، `DateFormat`، `CaptionLayout`، `DetailByType`، هر ۶ رابط detail، `SelectDetail`، `NavigateDetail`، `DayInfo`، `MapDaysInput`، `MapDaysResult`، `MapDaysFn`، `RangePreset`، `DisabledDatesFilterFn`، `IntlDatepickerLabels`، `PluralLabel` و `IntlDatepickerEventMap` را صادر می‌کند. نگاشت نام عنصر و رویدادها هم گسترش داده می‌شود و setterهای `labels` و `presets` هم شیء/آرایه و هم رشته JSON را می‌پذیرند. ورودی React نوع‌های `IntlDatepickerProps` و `IntlDatepickerRef` را دارد.
