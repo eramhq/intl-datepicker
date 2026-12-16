@@ -371,13 +371,13 @@ function isOutOfBounds(state, date) {
  * Check if a date is disabled (outside min/max, in disabled-dates, on a
  * disabled weekday, or by the filter).
  */
-export function isDateDisabled(state, date) {
+export function isDateDisabled(state, date, precomputedIso, precomputedDow) {
   if (isOutOfBounds(state, date)) return true;
   const { _disabledRanges: ranges, _disabledDows: dows, disabledDatesFilter: filter } = state;
-  const iso = ranges || filter ? toISO(date) : '';
+  const iso = ranges || filter ? (precomputedIso ?? toISO(date)) : '';
   if (ranges && inIntervals(ranges, iso)) return true;
   if (!dows && !filter) return false;
-  const dayOfWeek = getDayOfWeek(date);
+  const dayOfWeek = precomputedDow ?? getDayOfWeek(date);
   if (dows && dows.includes(dayOfWeek)) return true;
   if (filter) {
     try {
@@ -489,13 +489,16 @@ export function goToMonth(state, year, month) {
   return updateState(state, { focusedDate: newFocus, ...viewOf(newFocus) });
 }
 
+export function formatGregISO(greg) {
+  return `${pad(greg.year, 4)}-${pad(greg.month, 2)}-${pad(greg.day, 2)}`;
+}
+
 /**
  * Get ISO string from a CalendarDate (converts to Gregorian first).
  */
 export function toISO(date) {
   if (!date) return '';
-  const greg = toCalendar(date, getCalendar('gregory'));
-  return `${pad(greg.year, 4)}-${pad(greg.month, 2)}-${pad(greg.day, 2)}`;
+  return formatGregISO(toCalendar(date, getCalendar('gregory')));
 }
 
 /**
@@ -521,6 +524,8 @@ export function parseISOToCalendar(iso, calendar) {
 export function isoWeekToCalendarDate(isoYear, weekNum, calendar) {
   if (weekNum < 1 || weekNum > 53) return null;
   const monday = startOfWeek(new CalendarDate(isoYear, 1, 4), 'en', 'mon').add({ weeks: weekNum - 1 });
+  // Reject week 53 in years that only have 52 ISO weeks (Thursday falls in next year).
+  if (monday.add({ days: 3 }).year !== isoYear) return null;
   return calendar ? toCalendar(monday, calendar) : monday;
 }
 
@@ -682,7 +687,8 @@ export function parseValueForType(value, type, calendar, locale, firstDayOfWeek,
   }
 
   if (type === 'range') {
-    const [startIso, endIso] = value.split('/');
+    const [startIso, endIso, extra] = value.split('/');
+    if (extra !== undefined) return null;
     const start = parseISOToCalendar(startIso, calendar);
     if (!start) return null;
     if (endIso === undefined) return { ...empty, rangeStart: start };

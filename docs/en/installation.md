@@ -52,7 +52,7 @@ import 'intl-datepicker';
   value="2024-03-20"></intl-datepicker>
 ```
 
-This selects the first day of Persian year 1403, while `value` remains `2024-03-20`. Import calendar and label modules before the base element import when markup already exists, as above; importing a label set later does not automatically refresh existing instances. An unregistered calendar warns and falls back to Gregorian.
+This selects the first day of Persian year 1403, while `value` remains `2024-03-20`. Importing calendar and label modules before the base element avoids an initial fallback warning, and importing them later (including lazy dynamic imports) automatically upgrades any already-mounted pickers. An unregistered calendar warns and falls back to Gregorian until registered.
 
 ## Without a bundler
 
@@ -60,15 +60,15 @@ For a standalone HTML file, an ESM CDN can resolve the package dependencies:
 
 ```html
 <script type="module">
-  import 'https://esm.sh/intl-datepicker@0.4.2/calendars/persian';
-  import 'https://esm.sh/intl-datepicker@0.4.2/labels/fa';
-  import 'https://esm.sh/intl-datepicker@0.4.2';
+  import 'https://esm.sh/intl-datepicker@0.6.0/calendars/persian';
+  import 'https://esm.sh/intl-datepicker@0.6.0/labels/fa';
+  import 'https://esm.sh/intl-datepicker@0.6.0';
 </script>
 <intl-datepicker calendar="persian" locale="fa-IR"
   value="2024-03-20"></intl-datepicker>
 ```
 
-The pinned version must contain the APIs you use. CDN delivery needs network access and depends on that service; the repository build is not a self-contained classic script. For `/full`, replace those imports with `https://esm.sh/intl-datepicker@0.4.2/full`.
+The pinned version must contain the APIs you use. CDN delivery needs network access and depends on that service; the repository build is not a self-contained classic script. For `/full`, replace those imports with `https://esm.sh/intl-datepicker@0.6.0/full`.
 
 ## Browser and server requirements
 

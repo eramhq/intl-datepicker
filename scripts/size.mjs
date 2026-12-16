@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-const LIMIT = 24_647; // v0.5.0 on CI (24,347 B) + 300 B
+const LIMIT = 25_800; // macOS ~25,399 B (~25,460 B on CI) + ~340 B headroom
 
 const files = ['dist/intl-datepicker.js'];
 for (let i = 0; i < files.length; i++) {

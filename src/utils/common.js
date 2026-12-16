@@ -62,10 +62,18 @@ export function resolveRelativeDate(expr, calendar, min, max) {
   const now = todayIn(calendar);
   const offset = expr.match(/^[+-]\d+(?=d$)/);
   const iso = expr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  let result = Object.hasOwn(RELATIVE_DATES, expr) ? RELATIVE_DATES[expr](now)
-    : offset ? now.add({ days: +offset[0] })
-    : iso ? toCalendar(new CalendarDate(+iso[1], +iso[2], +iso[3]), calendar)
-    : null;
+  let result = null;
+  if (Object.hasOwn(RELATIVE_DATES, expr)) {
+    result = RELATIVE_DATES[expr](now);
+  } else if (offset) {
+    result = now.add({ days: +offset[0] });
+  } else if (iso) {
+    const y = +iso[1], m = +iso[2], d = +iso[3];
+    const greg = new CalendarDate(y, m, d);
+    if (greg.year === y && greg.month === m && greg.day === d) {
+      result = toCalendar(greg, calendar);
+    }
+  }
   if (!result) return null;
   if (min && result.compare(min) < 0) result = min;
   if (max && result.compare(max) > 0) result = max;

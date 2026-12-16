@@ -183,13 +183,19 @@ function hasWord(text, words) {
   return words.some(w => w && new RegExp(`(?:^|[\\s\\d,،/.-])${escapeRe(w)}(?=$|[\\s\\d,،/.-])`).test(text));
 }
 
-function localePeriod(locale, hour) {
+const PERIOD_CACHE = new Map();
+
+function localePeriods(locale) {
+  const cached = PERIOD_CACHE.get(locale);
+  if (cached) return cached;
+  let periods = ['', ''];
   try {
-    return new Intl.DateTimeFormat(locale, { hour: 'numeric', hourCycle: 'h12' })
-      .formatToParts(new Date(2000, 0, 1, hour)).find(p => p.type === 'dayPeriod')?.value.toLowerCase();
-  } catch {
-    return '';
-  }
+    const fmt = new Intl.DateTimeFormat(locale, { hour: 'numeric', hourCycle: 'h12' });
+    const get = (h) => fmt.formatToParts(new Date(2000, 0, 1, h)).find(p => p.type === 'dayPeriod')?.value.toLowerCase() || '';
+    periods = [get(9), get(21)];
+  } catch { /* fallback */ }
+  PERIOD_CACHE.set(locale, periods);
+  return periods;
 }
 
 /**
@@ -211,8 +217,9 @@ export function splitTime(input, locale) {
   let hour = +m[1];
   const minute = +m[2];
   const second = +(m[3] || 0);
-  const pm = hasWord(rest, [...PM_WORDS, localePeriod(locale, 21)]);
-  if (pm || hasWord(rest, [...AM_WORDS, localePeriod(locale, 9)])) {
+  const [locAm, locPm] = localePeriods(locale);
+  const pm = hasWord(rest, [...PM_WORDS, locPm]);
+  if (pm || hasWord(rest, [...AM_WORDS, locAm])) {
     if (hour < 1 || hour > 12) return null;
     hour = (hour % 12) + (pm ? 12 : 0);
   }

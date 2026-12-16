@@ -24,6 +24,9 @@ export interface TimeOfDay {
 /** `exclude-disabled` modes: `''`/`'days'` excludes every day, `'nights'` lets the end land on a disabled day. */
 export type ExcludeDisabledMode = '' | 'days' | 'nights';
 
+/** Color scheme override for the `theme` attribute/property. */
+export type ThemeMode = 'light' | 'dark' | 'auto';
+
 // ── Event detail types ──
 
 /**
@@ -99,13 +102,16 @@ export interface YearDetail {
   formatted: string;
 }
 
-export type SelectDetail =
-  | DateDetail
-  | RangeDetail
-  | WeekDetail
-  | MultipleDetail
-  | MonthDetail
-  | YearDetail;
+export interface DetailByType {
+  date: DateDetail;
+  range: RangeDetail;
+  week: WeekDetail;
+  multiple: MultipleDetail;
+  month: MonthDetail;
+  year: YearDetail;
+}
+
+export type SelectDetail = DetailByType[DatepickerType];
 
 export interface NavigateDetail {
   /** First visible month, in the active calendar. */
@@ -255,7 +261,7 @@ export type CaptionLayout = 'button' | 'dropdown' | 'dropdown-months' | 'dropdow
 
 // ── Custom element ──
 
-export declare class IntlDatepickerElement extends HTMLElement {
+export declare class IntlDatepicker extends HTMLElement {
   static formAssociated: true;
   static observedAttributes: string[];
 
@@ -267,17 +273,21 @@ export declare class IntlDatepickerElement extends HTMLElement {
   /** Form field name; reflects the `name` attribute. */
   name: string | null;
   mapDays: MapDaysFn | null;
-  /** Range presets. A JSON string is also accepted. */
-  presets: RangePreset[] | null;
+  /** Range presets. A JSON string is also accepted on assignment. */
+  get presets(): RangePreset[] | null;
+  set presets(val: RangePreset[] | string | null);
   disabledDatesFilter: DisabledDatesFilterFn | null;
   /** Localized strings; setting merges with locale defaults per-key. A JSON string is also accepted. */
-  labels: IntlDatepickerLabels;
+  get labels(): IntlDatepickerLabels;
+  set labels(val: IntlDatepickerLabels | string | null);
   /** Override the locale's default numbering system (e.g., 'latn' for Latin digits). */
   numerals: string | null;
   /** Caption layout mode: 'button' (default), 'dropdown', 'dropdown-months', 'dropdown-years'. */
   captionLayout: CaptionLayout;
   /** When true, always render 6 rows (42 day cells) per month for consistent height. */
   fixedWeeks: boolean;
+  /** Color scheme override: 'light', 'dark', 'auto', or null to inherit the page's color-scheme. */
+  theme: ThemeMode | null;
 
   // --- Read-only properties ---
 
@@ -308,6 +318,15 @@ export declare class IntlDatepickerElement extends HTMLElement {
   close(): void;
   goToMonth(year: number, month: number): void;
 }
+
+/** Alias for {@link IntlDatepicker}. */
+export type IntlDatepickerElement = IntlDatepicker;
+
+/**
+ * Register the `<intl-datepicker>` custom element. Safe to call in SSR or
+ * after the element is already registered.
+ */
+export declare function register(): void;
 
 // ── Custom events ──
 

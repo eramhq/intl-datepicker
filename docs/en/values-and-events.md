@@ -46,7 +46,7 @@ Listen on the element with `addEventListener()`. All events bubble and cross sha
 | `intl-navigate` | `NavigateDetail` when user navigation changes the visible month window |
 | `intl-open`, `intl-close` | Cancelable events before opening/closing the popup; no application payload |
 
-Repeated programmatic assignment of the same serialized value does not emit `intl-change`. User selection or preset activation can emit it even when the resulting string is unchanged. `clear()` emits change if needed but no select event, including when invoked by the clear button. Initial values, `setAttribute('value', ...)`, configuration attribute changes, and form reset do not emit change. `goToMonth()` does not emit navigate.
+Repeated programmatic assignment or user reselection of the same serialized value does not emit `intl-change` (user reselection still emits `intl-select`). `clear()` emits change if needed but no select event, including when invoked by the clear button. Initial values, `setAttribute('value', ...)`, configuration attribute changes, and form reset do not emit change. `goToMonth()` does not emit navigate.
 
 ```js
 import 'intl-datepicker';
@@ -83,8 +83,8 @@ The `time` field exists only with the `time` attribute; `second` is `0` unless `
 | API | Meaning |
 | --- | --- |
 | `value`, `type`, `name` | Read/write value, picker mode, and form field name |
-| `numerals`, `captionLayout`, `fixedWeeks` | Read/write display properties reflecting attributes |
-| `labels`, `presets` | Object/array setters; runtime also accepts JSON strings |
+| `numerals`, `captionLayout`, `fixedWeeks`, `theme` | Read/write display properties reflecting attributes |
+| `labels`, `presets` | Object/array or JSON-string setters |
 | `mapDays`, `disabledDatesFilter` | JavaScript callback setters; assign null to remove |
 | `displayValue` | Read-only localized display string |
 | `calendarValue` | Read-only selected `CalendarDate` for date/month/year, otherwise null |
@@ -93,7 +93,7 @@ The `time` field exists only with the `time` attribute; `second` is `0` unless `
 | `valueAsDate` | Native Date convenience; see time-zone caveats above |
 | `getValue()` | Current structured detail or null |
 | `setValue(string)`, `clear()` | Update or clear selection |
-| `open()`, `close()` | Popup controls; no effect in inline mode; opening is blocked while disabled |
+| `open()`, `close()` | Popup controls; no effect in inline mode; opening is blocked while disabled or readonly |
 | `goToMonth(year, month)` | Show a month in the active calendar; month numbering starts at 1; call after connection |
 | `form`, `validity`, `validationMessage`, `willValidate` | Native form state through ElementInternals |
 | `checkValidity()`, `reportValidity()` | Check validity or also request browser feedback |
@@ -120,6 +120,4 @@ picker.setValue('2026-03');
 
 The example logs `3`, `2026-03-01`, and `2026-03-31`. Narrow `SelectDetail` by `type` before using type-specific fields, and handle cleared selections.
 
-The declaration entry exports `DatepickerType`, `DayOfWeekName`, `ExcludeDisabledMode`, `TimeGranularity`, `HourCycle`, `TimeOfDay`, `DateFormat`, `CaptionLayout`, all six detail interfaces, `SelectDetail`, `NavigateDetail`, `DayInfo`, `MapDaysInput`, `MapDaysResult`, `MapDaysFn`, `RangePreset`, `DisabledDatesFilterFn`, `IntlDatepickerLabels`, `PluralLabel`, and `IntlDatepickerEventMap`. It augments element tag-name and event maps. React exports `IntlDatepickerProps` and `IntlDatepickerRef`.
-
-Use `IntlDatepickerElement` as a type, not a runtime constructor. The runtime exports `IntlDatepicker` and `register`, but the current declarations do not declare those exports. Also, the element's typed `labels`/`presets` setters accept objects/arrays only, although runtime accepts JSON strings. Prefer the documented side-effect import and object/array setters in TypeScript.
+The declaration entry exports the `IntlDatepicker` class, `register()`, `IntlDatepickerElement` (type alias for `IntlDatepicker`), `DatepickerType`, `DayOfWeekName`, `ExcludeDisabledMode`, `ThemeMode`, `TimeGranularity`, `HourCycle`, `TimeOfDay`, `DateFormat`, `CaptionLayout`, `DetailByType`, all six detail interfaces, `SelectDetail`, `NavigateDetail`, `DayInfo`, `MapDaysInput`, `MapDaysResult`, `MapDaysFn`, `RangePreset`, `DisabledDatesFilterFn`, `IntlDatepickerLabels`, `PluralLabel`, and `IntlDatepickerEventMap`. It augments element tag-name and event maps, and types `labels`/`presets` setters to accept objects/arrays or JSON strings. React exports `IntlDatepickerProps` and `IntlDatepickerRef`.

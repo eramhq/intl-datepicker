@@ -3,9 +3,16 @@ import { GregorianCalendar } from '@internationalized/date';
 const calendarRegistry = new Map([
   ['gregory', () => new GregorianCalendar()],
 ]);
+const calendarListeners = new Set();
+
+export function onCalendarRegister(fn) {
+  calendarListeners.add(fn);
+}
 
 export function registerCalendar(name, factory) {
   calendarRegistry.set(name, factory);
+  calendarCache.delete(name);
+  for (const fn of calendarListeners) fn(name);
 }
 
 export function isCalendarRegistered(id) {

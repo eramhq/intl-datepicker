@@ -47,9 +47,11 @@ function yearCells(state, low, high) {
 }
 
 function renderMonthDropdown(state, months) {
+  const { min, max, viewMonth } = state;
   let html = `<select class="idp-dropdown idp-month-dropdown" part="month-dropdown" data-action="dropdown-month" aria-label="${escAttr(state.labels.selectMonth)}">`;
   for (const m of months) {
-    html += `<option value="${m.iso}"${m.value === state.viewMonth ? ' selected' : ''}>${escAttr(m.label)}</option>`;
+    const disabled = m.value !== viewMonth && ((min && m.date.compare(startOfMonth(min)) < 0) || (max && m.date.compare(max) > 0));
+    html += `<option value="${m.iso}"${m.value === viewMonth ? ' selected' : ''}${disabled ? ' disabled' : ''}>${escAttr(m.label)}</option>`;
   }
   return html + '</select>';
 }
@@ -145,10 +147,12 @@ function renderYearViewHeader(state, prevArrow, nextArrow) {
   const { labels } = state;
   const decadeStart = Math.floor(yearOf(state, firstOfView(state)) / 20) * 20;
   const num = state._fmt.number;
+  const prevDisabled = !!state.min && yearOf(state, state.min) >= decadeStart;
+  const nextDisabled = !!state.max && yearOf(state, state.max) <= decadeStart + 19;
 
   return `
     <div class="idp-header" part="header" role="group" aria-label="${escAttr(labels.yearSelection)}">
-      <button class="idp-nav-btn" part="nav-prev" data-action="prev-decade" aria-label="${escAttr(labels.previousDecade)}" type="button">
+      <button class="idp-nav-btn" part="nav-prev" data-action="prev-decade" aria-label="${escAttr(labels.previousDecade)}" type="button"${prevDisabled ? ' aria-disabled="true"' : ''}>
         ${prevArrow}
       </button>
       <div class="idp-header-title" part="header-title">
@@ -156,7 +160,7 @@ function renderYearViewHeader(state, prevArrow, nextArrow) {
           ${num.format(decadeStart)} – ${num.format(decadeStart + 19)}
         </button>
       </div>
-      <button class="idp-nav-btn" part="nav-next" data-action="next-decade" aria-label="${escAttr(labels.nextDecade)}" type="button">
+      <button class="idp-nav-btn" part="nav-next" data-action="next-decade" aria-label="${escAttr(labels.nextDecade)}" type="button"${nextDisabled ? ' aria-disabled="true"' : ''}>
         ${nextArrow}
       </button>
     </div>

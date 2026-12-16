@@ -297,3 +297,34 @@ describe('date + time', () => {
     expect(el.validationMessage).toBe('Date must be 11/18/2026, 9:30 AM or later');
   });
 });
+
+describe('theming and month-view Escape', () => {
+  it('follows light/dark theme attribute via color-scheme and light-dark()', async () => {
+    const host = mount(`
+      <intl-datepicker theme="light" inline></intl-datepicker>
+      <intl-datepicker theme="dark" inline></intl-datepicker>
+    `);
+    const [light, dark] = host.querySelectorAll('intl-datepicker');
+    const lightBg = getComputedStyle($(light, '.idp-calendar')).backgroundColor;
+    const darkBg = getComputedStyle($(dark, '.idp-calendar')).backgroundColor;
+    expect(lightBg).toBe('rgb(255, 255, 255)');
+    expect(darkBg).toBe('rgb(31, 41, 55)');
+  });
+
+  it('Escape in month view returns to the day grid without closing the popup', async () => {
+    const host = mount('<intl-datepicker value="2024-06-15" no-animation></intl-datepicker>');
+    const el = host.firstElementChild;
+    const cal = await openPicker(el);
+    await userEvent.click($(el, '[data-action="show-months"]'));
+    expect($(el, '.idp-month-grid')).not.toBeNull();
+
+    await userEvent.keyboard('{Escape}');
+    expect(cal.matches(':popover-open')).toBe(true);
+    expect($(el, 'table.idp-grid')).not.toBeNull();
+    expect(el.shadowRoot.activeElement?.dataset.iso).toBe('2024-06-15');
+
+    await userEvent.keyboard('{Escape}');
+    expect(cal.matches(':popover-open')).toBe(false);
+    expect(el.shadowRoot.activeElement).toBe($(el, '.idp-input'));
+  });
+});

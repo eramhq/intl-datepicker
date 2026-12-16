@@ -4,10 +4,12 @@ import type {
   DatepickerType,
   DayOfWeekName,
   ExcludeDisabledMode,
+  ThemeMode,
   DateFormat,
   CaptionLayout,
   TimeGranularity,
   HourCycle,
+  DetailByType,
   SelectDetail,
   NavigateDetail,
   MapDaysFn,
@@ -21,20 +23,22 @@ import type {
  * Props for the React wrapper. Extends `HTMLAttributes` so `className`,
  * `style`, `id`, `aria-*`, `data-*`, and `children` all flow through to the
  * underlying custom element automatically. `onChange`/`onSelect` receive the
- * picker's detail instead of a DOM event.
+ * picker's narrowed detail for `type` instead of a DOM event.
  */
-export interface IntlDatepickerProps extends Omit<React.HTMLAttributes<IntlDatepickerElement>, 'onChange' | 'onSelect'> {
+export interface IntlDatepickerProps<T extends DatepickerType = DatepickerType>
+  extends Omit<React.HTMLAttributes<IntlDatepickerElement>, 'onChange' | 'onSelect'> {
   // String attributes
   calendar?: string;
   locale?: string;
   value?: string;
-  type?: DatepickerType;
+  type?: T;
   min?: string;
   max?: string;
   for?: string;
   placeholder?: string;
   name?: string;
-  disabledDates?: string;
+  /** JSON string or array of ISO dates / inclusive ranges (`"2026-01-01/2026-01-10"`). */
+  disabledDates?: string | string[];
   dateSeparator?: string;
   maxDates?: string | number;
   months?: string | number;
@@ -62,6 +66,8 @@ export interface IntlDatepickerProps extends Omit<React.HTMLAttributes<IntlDatep
   hourCycle?: HourCycle;
   /** Time filled in when a day is picked first, "HH:mm[:ss]". */
   defaultTime?: string;
+  /** Color scheme override ('light' | 'dark' | 'auto'). */
+  theme?: ThemeMode;
 
   // Dual-form attributes (string for JSON form, object/array for direct form)
   presets?: string | RangePreset[];
@@ -88,8 +94,8 @@ export interface IntlDatepickerProps extends Omit<React.HTMLAttributes<IntlDatep
   disabledDatesFilter?: DisabledDatesFilterFn | null;
 
   // Event handlers
-  onSelect?: (detail: SelectDetail) => void;
-  onChange?: (detail: SelectDetail) => void;
+  onSelect?: (detail: DetailByType[T]) => void;
+  onChange?: (detail: DetailByType[T]) => void;
   onNavigate?: (detail: NavigateDetail) => void;
   /** Return `false` to prevent opening. */
   onOpen?: (event: CustomEvent<void>) => void | false;
@@ -111,9 +117,14 @@ export interface IntlDatepickerRef {
   goToMonth(year: number, month: number): void;
 }
 
-declare const IntlDatepicker: React.ForwardRefExoticComponent<
-  IntlDatepickerProps & React.RefAttributes<IntlDatepickerRef>
->;
+interface IntlDatepickerComponent {
+  <T extends DatepickerType = 'date'>(
+    props: IntlDatepickerProps<T> & React.RefAttributes<IntlDatepickerRef>,
+  ): React.ReactElement | null;
+  displayName?: string;
+}
+
+declare const IntlDatepicker: IntlDatepickerComponent;
 
 export default IntlDatepicker;
 export { IntlDatepicker };
@@ -153,6 +164,7 @@ type IntlDatepickerIntrinsicProps = React.DetailedHTMLProps<
     'minute-step'?: string;
     'hour-cycle'?: '12' | '24';
     'default-time'?: string;
+    theme?: ThemeMode;
     numerals?: string;
     'caption-layout'?: CaptionLayout;
     'disabled-dates'?: string;

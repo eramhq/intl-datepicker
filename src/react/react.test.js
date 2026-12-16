@@ -113,4 +113,32 @@ describe('React wrapper re-renders', () => {
     expect(el.shadowRoot.querySelector('[data-action="next-month"]')).toBe(nav);
     expect(el.shadowRoot.querySelector('.idp-calendar-main')).toBe(panel);
   });
+
+  it('accepts disabledDates as a JS array and maps theme', () => {
+    const el = render({
+      inline: true,
+      value: '2024-06-10',
+      disabledDates: ['2024-06-12', '2024-06-14/2024-06-15'],
+      theme: 'dark',
+    });
+    expect(el.getAttribute('theme')).toBe('dark');
+    expect(el.shadowRoot.querySelector('.idp-day[data-iso="2024-06-12"]').getAttribute('aria-disabled')).toBe('true');
+    expect(el.shadowRoot.querySelector('.idp-day[data-iso="2024-06-15"]').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('invokes latest inline event handler without re-attaching DOM listeners', () => {
+    const seen = [];
+    const el = render({ inline: true, value: '2024-06-10', onChange: (d) => seen.push(`v1:${d.value}`) });
+    let adds = 0;
+    const origAdd = el.addEventListener.bind(el);
+    el.addEventListener = (...args) => { adds++; return origAdd(...args); };
+
+    act(() => root.render(createElement(IntlDatepicker, {
+      inline: true, value: '2024-06-10', onChange: (d) => seen.push(`v2:${d.value}`),
+    })));
+    expect(adds).toBe(0);
+
+    el.shadowRoot.querySelector('.idp-day[data-iso="2024-06-12"]').click();
+    expect(seen).toEqual(['v2:2024-06-12']);
+  });
 });

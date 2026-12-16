@@ -4,13 +4,19 @@ import { calendarDateToNative, resolveIntlCalendar } from './common.js';
 const SHORT = { year: 'numeric', month: '2-digit', day: '2-digit' };
 const DAY_LABEL = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
 
+const FORMATTER_CACHE = new Map();
+
 /**
- * Build the Intl formatters a picker instance needs, once per
- * locale/calendar/numerals/first-day combination. The helpers below take the
- * result so render loops never build formatters. `timeOpts` (date + time
- * pickers) adds the time-of-day formatters.
+ * Build (or reuse) the Intl formatters a picker instance needs for a
+ * locale/calendar/numerals/first-day combination. Cached across instances
+ * and attribute updates so render loops and min/max/disabled-dates changes
+ * never rebuild expensive Intl formatters.
  */
 export function createFormatters(locale, calendarId, numerals = null, firstDayOfWeek, timeOpts = null) {
+  const key = `${locale}|${calendarId}|${numerals || ''}|${firstDayOfWeek || ''}|${timeOpts ? `${timeOpts.timeMode}:${timeOpts.hourCycle}` : ''}`;
+  const cached = FORMATTER_CACHE.get(key);
+  if (cached) return cached;
+
   const loc = applyNumerals(locale, numerals);
   const dtf = (opts, calendar = resolveIntlCalendar(calendarId)) => new Intl.DateTimeFormat(loc, { ...opts, calendar });
   const time = timeOpts && {
@@ -20,7 +26,7 @@ export function createFormatters(locale, calendarId, numerals = null, firstDayOf
     hourCycle: timeOpts.hourCycle === 12 ? 'h12' : 'h23',
   };
   const timeFmt = time && dtf(time);
-  return {
+  const fmt = {
     ...(time && {
       time: timeFmt,
       timeLayout: getTimeLayout(timeFmt),
@@ -39,6 +45,9 @@ export function createFormatters(locale, calendarId, numerals = null, firstDayOf
     weekdaysNarrow: getWeekdayNames(locale, 'narrow', numerals, firstDayOfWeek),
     weekdaysLong: getWeekdayNames(locale, 'long', numerals, firstDayOfWeek),
   };
+  if (FORMATTER_CACHE.size >= 64) FORMATTER_CACHE.delete(FORMATTER_CACHE.keys().next().value);
+  FORMATTER_CACHE.set(key, fmt);
+  return fmt;
 }
 
 /**

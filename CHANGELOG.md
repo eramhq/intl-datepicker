@@ -5,6 +5,58 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-16
+
+UX, theming, performance, correctness, and TypeScript/React polish pass. The
+main bundle grows by about 1.1 KB gzip; the size budget is re-based on this
+release.
+
+### Added
+
+- `theme` attribute and property (`"light"`, `"dark"`, `"auto"`), with default
+  colors switched to CSS `light-dark()` so pickers inherit the host page's
+  `color-scheme` instead of forcing dark mode on light-only websites.
+- Live keyboard range and week previews while moving across cells with arrow
+  keys.
+- React `disabledDates` prop now accepts a `string[]` array directly in addition
+  to a JSON string, plus a `theme` prop and automatic `onChange` / `onSelect`
+  detail narrowing based on `type`.
+- Exported `IntlDatepicker`, `register()`, `ThemeMode`, and `DetailByType` in
+  `intl-datepicker.d.ts` (keeping `IntlDatepickerElement` as a type alias) and
+  typed JSON-string setters for `labels` and `presets`.
+
+### Changed
+
+- `intl-change` now fires only when the serialized `value` actually changes;
+  reselecting the same day, time, or active preset still fires `intl-select`.
+- Same-month keyboard navigation moves focus and roving `tabindex` in place
+  without rebuilding the calendar DOM.
+- `Intl` formatters and locale day periods are cached across instances and
+  attribute updates; month grid generation converts to Gregorian once per month,
+  and hover range highlighting uses direct ISO string comparisons.
+- Optional calendar and label modules imported after mount now automatically
+  upgrade already-connected pickers.
+- Typing in `allow-input` clears an active error immediately while keeping the
+  in-progress input text.
+
+### Fixed
+
+- `Escape` in month or year views inside a date popup now returns to the day
+  grid instead of closing the entire popup.
+- `readonly` is enforced across `open()`, inline clicks/keyboard selection,
+  presets, time selects, and external `for` inputs.
+- Initial host `value` is mirrored into an empty external `for` input on mount.
+- `Today`/`Now` is `aria-disabled` when today is not selectable; dropdown
+  months and year-view decade navigation respect `min`/`max` bounds.
+- Hovering backwards in range mode rounds `range-start` on the earlier date and
+  `range-end` on the later date.
+- Strict parsing rejects impossible ISO week 53s (e.g. `2025-W53`), extra
+  slash-separated range segments, and invalid clamped preset dates.
+- Pending post-selection close timers are cancelled on reopen, close, or
+  disconnect.
+- React wrapper keeps DOM event listeners stable across re-renders when passing
+  inline handler callbacks.
+
 ## [0.5.0] - 2026-11-19
 
 Optional time of day for the date picker (issue #1). Date-only pickers are

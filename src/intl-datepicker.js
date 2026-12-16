@@ -1,10 +1,10 @@
 import { toCalendar, startOfWeek, endOfWeek, endOfMonth, isSameDay } from '@internationalized/date';
 import { getStyles, getStylesText, calendarIcon, clearIcon } from './styles.js';
-import { resolveLocale, isRTL, getMinimalDays, isCalendarRegistered } from './core/locale.js';
+import { resolveLocale, isRTL, getMinimalDays, isCalendarRegistered, onCalendarRegister } from './core/locale.js';
 import { calendarDateToNative, resolveRelativeDate, escAttr, parseJSONAttr } from './utils/common.js';
 import {
   createState, updateState, selectDate, moveFocus, refreshToday, viewOf, firstOfView,
-  goToMonth, toISO, isDateDisabled, isInRange, isRangeEdge, getHoveredWeekBounds, rangeError, hasPendingStart,
+  goToMonth, toISO, isDateDisabled, getHoveredWeekBounds, rangeError, hasPendingStart,
   parseTypedValue, parseValueForType, parseISOToCalendar, serializeValueForType, getPeriodBounds, getNavLimits,
   clampTime, timeBounds, timeToSeconds, secondsToTime,
 } from './core/state.js';
@@ -13,12 +13,30 @@ import { renderHeader, renderNavButton, renderYearGrid, renderMonthGrid as rende
 import { formatDateShort, formatDateTime, formatRange, formatMonthYear, getGregorianEquivalent } from './utils/format.js';
 import { positionCalendar } from './core/positioning.js';
 import { parseInput, splitTime, getLocaleSegmentOrder } from './core/date-input.js';
-import { resolveLabels, fillLabel, fillPlural } from './core/labels.js';
+import { resolveLabels, fillLabel, fillPlural, onLabelsRegister } from './core/labels.js';
 
 const isPlainObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
-// Track the currently open instance to close others
+// Track the currently open instance to close others, and live instances so
+// late calendar/label imports upgrade already-mounted elements automatically.
 let openInstance = null;
+const connectedPickers = new Set();
+
+onCalendarRegister((name) => {
+  for (const el of connectedPickers) {
+    if ((el.getAttribute('calendar') || 'gregory') === name && el._state?.calendarId !== name) {
+      el._reinitState(el._fallbackAttrVal ?? undefined);
+    }
+  }
+});
+
+onLabelsRegister((lang) => {
+  for (const el of connectedPickers) {
+    if (el._state && el._state.locale.toLowerCase().split('-')[0] === lang) {
+      el._applyLabels();
+    }
+  }
+});
 
 const VALID_TYPES = ['date', 'range', 'week', 'multiple', 'month', 'year'];
 const VALID_CAPTION_LAYOUTS = new Set(['dropdown', 'dropdown-months', 'dropdown-years']);
@@ -91,6 +109,7 @@ const HTMLElementBase = typeof HTMLElement !== 'undefined' ? HTMLElement : class
  * @attr {number} minute-step - Minutes offered in the time picker, e.g. `15` for :00, :15, :30, :45. Default `1`.
  * @attr {'12'|'24'} hour-cycle - 12- or 24-hour clock. Defaults to the locale's.
  * @attr {string} default-time - Time filled in when a day is picked first, `HH:mm[:ss]`. Default `00:00`.
+ * @attr {'light'|'dark'|'auto'} theme - Color scheme override. Without it, the picker inherits the page's `color-scheme`.
  *
  * @fires intl-select - A date was picked by the user. `detail` is a SelectDetail.
  * @fires intl-change - The value changed. `detail` is a SelectDetail.
@@ -203,9 +222,12 @@ class IntlDatepicker extends HTMLElementBase {
     this._inputError = '';
     this._pendingValue = undefined;
     this._pickerFrom = null; // month left for the month/year views
+    this._selectCloseTimer = 0;
+    this._fallbackAttrVal = null;
   }
 
   connectedCallback() {
+    connectedPickers.add(this);
     // Reconnecting (element moved in the DOM) keeps the existing state, so a
     // value set from JS survives the move.
     if (!this._state) {
@@ -227,6 +249,8 @@ class IntlDatepicker extends HTMLElementBase {
   }
 
   disconnectedCallback() {
+    connectedPickers.delete(this);
+    clearTimeout(this._selectCloseTimer);
     this._destroyPositioning();
     this._cleanupExternalInput();
     document.removeEventListener('click', this._boundClose);
@@ -260,34 +284,9 @@ class IntlDatepicker extends HTMLElementBase {
       case 'time':
       case 'minute-step':
       case 'hour-cycle':
-      case 'default-time': {
-        // Re-derive state but keep the current selection (including a pending
-        // range start), the open state and, for the same type, the visible
-        // month and view, so an availability update doesn't jump the calendar.
-        // Month/year selections carry over as a plain ISO date, which snaps
-        // to the right period in whatever calendar is now active, and so does
-        // the day of a date + time when the time is turned off.
-        const prev = this._state;
-        const { type, selectedDate } = prev;
-        const toDate = type === 'month' || type === 'year' || (prev.timeMode && !this._timeMode(this.type, false));
-        const keep = toDate && selectedDate ? toISO(selectedDate) : this.value;
-        const view = this._view;
-        this._initState(keep);
-        const cal = this._state.calendar;
-        this._state = updateState(this._state, { isOpen: prev.isOpen });
-        if (this._state.type === type) {
-          this._view = view;
-          this._state = updateState(this._state, {
-            focusedDate: toCalendar(prev.focusedDate, cal),
-            ...viewOf(toCalendar(firstOfView(prev), cal)),
-          });
-        }
-        this._updateDir();
-        this._render();
-        this._updateFormValue();
-        this._updateExternalInput();
+      case 'default-time':
+        this._reinitState();
         break;
-      }
       case 'value':
         this._setValue(newVal, false);
         break;
@@ -296,7 +295,7 @@ class IntlDatepicker extends HTMLElementBase {
         break;
       case 'disabled':
       case 'readonly':
-        if (this._isDisabled() || this.hasAttribute('readonly')) this.close();
+        if (this._isLocked()) this.close();
         this._render();
         break;
       case 'fixed-weeks':
@@ -477,7 +476,7 @@ class IntlDatepicker extends HTMLElementBase {
   }
 
   open() {
-    if (!this._state || this._state.inline || this._isDisabled()) return;
+    if (!this._state || this._state.inline || this._isLocked()) return;
     this._openCalendar({ focus: true });
   }
 
@@ -565,6 +564,14 @@ class IntlDatepicker extends HTMLElementBase {
     else this.removeAttribute('fixed-weeks');
   }
 
+  get theme() {
+    return this.getAttribute('theme');
+  }
+
+  set theme(val) {
+    this._reflect('theme', val);
+  }
+
   // --- Form callbacks ---
 
   get form() { return this._internals?.form; }
@@ -611,11 +618,42 @@ class IntlDatepicker extends HTMLElementBase {
     return this.hasAttribute('disabled') || this._formDisabled;
   }
 
+  _isLocked() {
+    return this._isDisabled() || this.hasAttribute('readonly');
+  }
+
+  // Re-derive state while keeping the current selection (including a pending
+  // range start), open state and, for the same type, visible month and view.
+  _reinitState(keepOverride) {
+    const prev = this._state;
+    const { type, selectedDate } = prev;
+    const toDate = type === 'month' || type === 'year' || (prev.timeMode && !this._timeMode(this.type, false));
+    const keep = keepOverride !== undefined ? keepOverride : (toDate && selectedDate ? toISO(selectedDate) : this.value);
+    const view = this._view;
+    this._initState(keep);
+    const cal = this._state.calendar;
+    this._state = updateState(this._state, { isOpen: prev.isOpen });
+    if (this._state.type === type && keepOverride === undefined) {
+      this._view = view;
+      this._state = updateState(this._state, {
+        focusedDate: toCalendar(prev.focusedDate, cal),
+        ...viewOf(toCalendar(firstOfView(prev), cal)),
+      });
+    }
+    this._updateDir();
+    this._render();
+    this._updateFormValue();
+    this._updateExternalInput();
+  }
+
   _initState(valueOverride) {
     let calendarId = this.getAttribute('calendar') || 'gregory';
     if (!isCalendarRegistered(calendarId)) {
       console.warn(`Calendar "${calendarId}" not registered. Import 'intl-datepicker/calendars/${calendarId}' to enable it.`);
+      this._fallbackAttrVal = valueOverride === undefined ? this.getAttribute('value') : valueOverride;
       calendarId = 'gregory';
+    } else {
+      this._fallbackAttrVal = null;
     }
     const locale = resolveLocale(this.getAttribute('locale'));
 
@@ -722,6 +760,7 @@ class IntlDatepicker extends HTMLElementBase {
     if (focus) Object.assign(changes, { focusedDate: focus, ...viewOf(focus) });
     this._state = updateState(s, changes);
     this._inputError = '';
+    this._fallbackAttrVal = null;
 
     this._render();
     this._updateFormValue();
@@ -861,7 +900,7 @@ class IntlDatepicker extends HTMLElementBase {
     this._renderCalendar();
   }
 
-  _syncInput() {
+  _syncInput(preserveInput = false) {
     const s = this._state;
     const input = this._inputEl;
     const hasFor = this.hasAttribute('for');
@@ -871,8 +910,8 @@ class IntlDatepicker extends HTMLElementBase {
     const display = this.displayValue;
 
     this._wrapperEl.hidden = hasFor;
-    // Keep the user's unparseable text visible next to its error message.
-    if (!this._inputError && input.value !== display) input.value = display;
+    // Keep the user's unparseable text (or in-progress typing) visible.
+    if (!preserveInput && !this._inputError && input.value !== display) input.value = display;
     input.placeholder = this.getAttribute('placeholder') || '';
     input.readOnly = !allowInput || readonly;
     input.disabled = disabled;
@@ -1042,16 +1081,19 @@ class IntlDatepicker extends HTMLElementBase {
   }
 
   _renderFooter() {
-    const { labels, selectedDate, timeMode, inline } = this._state;
+    const { labels, selectedDate, timeMode, inline, type, today } = this._state;
     const hint = this._rangeHint();
+    const locked = this._isLocked();
+    const todayDate = type === 'month' || type === 'year' ? getPeriodBounds(today, type).start : today;
+    const todayDisabled = locked || !this._isSelectable(todayDate);
     // Date + time: picking a day keeps the popup open, so Done closes it.
     const done = timeMode && !inline
       ? `<button class="idp-footer-btn idp-done-btn" part="done-button" data-action="done" type="button">${escAttr(labels.done)}</button>`
       : '';
     let html = `${hint ? `<div class="idp-range-hint" part="range-hint">${escAttr(hint)}</div>` : ''}${timeMode ? this._renderTime() : ''}
       <div class="idp-footer" part="footer">
-        <button class="idp-footer-btn" part="today-btn" data-action="today" type="button">${escAttr(timeMode ? labels.now : labels.today)}</button>
-        <button class="idp-footer-btn" part="clear-btn" data-action="clear" type="button">${escAttr(labels.clear)}</button>${done}
+        <button class="idp-footer-btn" part="today-btn" data-action="today" type="button"${todayDisabled ? ' aria-disabled="true"' : ''}>${escAttr(timeMode ? labels.now : labels.today)}</button>
+        <button class="idp-footer-btn" part="clear-btn" data-action="clear" type="button"${locked ? ' aria-disabled="true"' : ''}>${escAttr(labels.clear)}</button>${done}
       </div>
     `;
 
@@ -1068,7 +1110,8 @@ class IntlDatepicker extends HTMLElementBase {
   _renderTime() {
     const { labels, hourCycle, timeMode } = this._state;
     const { periodFirst, sep } = this._fmt.timeLayout;
-    const select = (part, label) => `<select class="idp-dropdown idp-time-select" part="time-select" data-action="time-${part}" aria-label="${escAttr(label)}">${this._timeOptions(part)}</select>`;
+    const dis = this._isLocked() ? ' disabled' : '';
+    const select = (part, label) => `<select class="idp-dropdown idp-time-select" part="time-select" data-action="time-${part}" aria-label="${escAttr(label)}"${dis}>${this._timeOptions(part)}</select>`;
     const colon = `<span class="idp-time-sep" aria-hidden="true">${escAttr(sep)}</span>`;
     const period = hourCycle === 12 ? select('period', labels.dayPeriod) : '';
     return `<div class="idp-time" part="time" role="group" aria-label="${escAttr(labels.time)}">${periodFirst ? period : ''}<span class="idp-time-fields" dir="ltr">${select('hour', labels.hour)}${colon}${select('minute', labels.minute)}${timeMode === 'second' ? colon + select('second', labels.second) : ''}</span>${periodFirst ? '' : period}</div>`;
@@ -1112,7 +1155,9 @@ class IntlDatepicker extends HTMLElementBase {
   // A time <select> changed. The value follows live; before a day is picked
   // the time is kept for it.
   _changeTime(part, raw) {
+    if (this._isLocked()) return;
     const s = this._state;
+    const prevValue = this.value;
     const t = { ...(s.time || s.defaultTime) };
     if (part === 'period') t.hour = (t.hour % 12) + (raw === 'pm' ? 12 : 0);
     else t[part] = +raw;
@@ -1127,9 +1172,7 @@ class IntlDatepicker extends HTMLElementBase {
     this._syncInput();
     this._updateFormValue();
     this._updateExternalInput();
-    const detail = this._buildDetail();
-    this._emit('intl-select', detail);
-    this._emit('intl-change', detail);
+    this._emitSelection(prevValue);
   }
 
   _renderPresets() {
@@ -1174,9 +1217,11 @@ class IntlDatepicker extends HTMLElementBase {
   }
 
   _applyPreset(presetValue) {
+    if (this._isLocked()) return;
     const resolved = this._resolvePreset(presetValue);
     if (!resolved) return;
     const { start, end } = resolved;
+    const prevValue = this.value;
 
     this._state = updateState(this._state, {
       rangeStart: start,
@@ -1185,15 +1230,13 @@ class IntlDatepicker extends HTMLElementBase {
       focusedDate: start,
       ...viewOf(start),
     });
+    this._fallbackAttrVal = null;
 
     this._render();
     this._updateFormValue();
     this._updateExternalInput();
     this._announceSelection();
-
-    const detail = this._buildDetail();
-    this._emit('intl-select', detail);
-    this._emit('intl-change', detail);
+    this._emitSelection(prevValue);
   }
 
   _getMonthCount() {
@@ -1244,8 +1287,8 @@ class IntlDatepicker extends HTMLElementBase {
                 year: cell.date.year,
                 month: cell.date.month,
                 day: cell.date.day,
-                dayOfWeek: calendarDateToNative(cell.date).getDay(),
-                iso: toISO(cell.date),
+                dayOfWeek: cell.dayOfWeek,
+                iso: cell.iso,
               },
               isToday: cell.isToday,
               isSelected: cell.isSelected,
@@ -1293,7 +1336,7 @@ class IntlDatepicker extends HTMLElementBase {
         if (cell.isRangeEnd) classes.push('range-end');
         if (mapped.className) classes.push(mapped.className);
 
-        let label = this._formatDayLabel(cell.date);
+        let label = this._formatDayLabel(cell.date, cell.native);
         if (isStart) label += `, ${labels.rangeStart}`;
         if (isEnd) label += `, ${labels.rangeEnd}`;
         if (isSelected && !isStart && !isEnd) label += `, ${labels.selected}`;
@@ -1306,7 +1349,7 @@ class IntlDatepicker extends HTMLElementBase {
           data-action="select-day"
           data-month="${cell.date.month}"
           data-day="${cell.date.day}"
-          data-iso="${toISO(cell.date)}"
+          data-iso="${cell.iso}"
           type="button"${mapped.style ? ` style="${escAttr(mapped.style)}"` : ''}${mapped.title ? ` title="${escAttr(mapped.title)}"` : ''}
         >${this._formatNumber(cell.day)}${mapped.content || ''}</button></td>`;
       }
@@ -1326,18 +1369,22 @@ class IntlDatepicker extends HTMLElementBase {
     main.innerHTML = this._renderCalendarInner();
   }
 
-  // Range/week hover preview: toggle classes on the existing cells instead of
-  // re-rendering the grid, which would drop keyboard focus.
+  // Range/week hover preview: toggle classes on the existing cells using
+  // zero-padded ISO string comparisons (no calendar conversions or re-render).
   _updateHoverHighlight() {
     const state = this._state;
     const weekBounds = getHoveredWeekBounds(state);
-    for (const btn of this._calendarEl.querySelectorAll('.idp-day[data-day]')) {
-      const date = this._dateFromBtn(btn);
-      if (!date) continue;
-      const { isStart, isEnd } = isRangeEdge(state, date, weekBounds);
-      btn.classList.toggle('in-range', isInRange(state, date, weekBounds));
-      btn.classList.toggle('range-start', !!isStart);
-      btn.classList.toggle('range-end', !!isEnd);
+    const startIso = weekBounds ? toISO(weekBounds.start) : toISO(state.rangeStart);
+    const endIso = weekBounds ? toISO(weekBounds.end) : toISO(state.rangeEnd || state.hoveredDate);
+    const hasRange = !!(startIso && endIso);
+    const loIso = hasRange ? (startIso <= endIso ? startIso : endIso) : '';
+    const hiIso = hasRange ? (startIso <= endIso ? endIso : startIso) : '';
+
+    for (const btn of this._calendarEl.querySelectorAll('.idp-day[data-iso]')) {
+      const iso = btn.dataset.iso;
+      btn.classList.toggle('in-range', hasRange && iso >= loIso && iso <= hiIso);
+      btn.classList.toggle('range-start', hasRange ? iso === loIso : iso === startIso);
+      btn.classList.toggle('range-end', hasRange && iso === hiIso);
     }
   }
 
@@ -1379,6 +1426,14 @@ class IntlDatepicker extends HTMLElementBase {
       this._renderCalendarContent();
       this._announceMonth();
       this._navigated(before);
+    });
+
+    // Clear typed-input error as soon as the user starts editing again
+    shadow.addEventListener('input', (e) => {
+      if (!this._inputError || !this._isTypingInput(e.target)) return;
+      this._inputError = '';
+      this._syncInput(true);
+      this._updateFormValue();
     });
 
     // Commit typed text on blur (allow-input mode)
@@ -1460,7 +1515,7 @@ class IntlDatepicker extends HTMLElementBase {
   }
 
   _toggleFromTrigger() {
-    if (this._isDisabled() || this.hasAttribute('readonly')) return;
+    if (this._isLocked()) return;
     if (this._state.isOpen) {
       this._closeCalendar();
     } else {
@@ -1477,7 +1532,7 @@ class IntlDatepicker extends HTMLElementBase {
   _handleInputKeydown(e) {
     // Down / Alt+Down opens the calendar and moves focus into it (APG combobox).
     if (e.key === 'ArrowDown' && !this._state.inline) {
-      if (this._isDisabled() || this.hasAttribute('readonly')) return;
+      if (this._isLocked()) return;
       e.preventDefault();
       if (this._state.isOpen) this._focusCurrentCell();
       else this._openCalendar({ focus: true });
@@ -1582,7 +1637,7 @@ class IntlDatepicker extends HTMLElementBase {
         this._selectDate(this._dateFromBtn(btn));
         break;
       case 'today':
-        this._selectToday();
+        if (!this._isLocked()) this._selectToday();
         break;
       case 'done':
         this._closeCalendar();
@@ -1591,6 +1646,7 @@ class IntlDatepicker extends HTMLElementBase {
         this._applyPreset(btn.dataset.presetValue);
         break;
       case 'clear':
+        if (this._isLocked()) break;
         this.clear();
         if (!this._state.inline) this._closeCalendar();
         break;
@@ -1648,8 +1704,9 @@ class IntlDatepicker extends HTMLElementBase {
   // `time` (date + time pickers) is a typed or "Now" time; otherwise the
   // current or default time is kept, moved inside min/max for the new day.
   _selectDate(date, time = null) {
-    if (!date) return;
+    if (!date || this._isLocked()) return;
     const prev = this._state;
+    const prevValue = this.value;
     const type = prev.type;
     const isPeriod = type === 'month' || type === 'year';
     if (isPeriod) date = getPeriodBounds(date, type).start;
@@ -1663,31 +1720,32 @@ class IntlDatepicker extends HTMLElementBase {
       return;
     }
 
+    const extra = { hoveredDate: null };
     if (prev.timeMode) {
-      next = updateState(next, { time: time || clampTime(next, date, prev.time || prev.defaultTime) });
+      extra.time = time || clampTime(next, date, prev.time || prev.defaultTime);
     }
+    next = updateState(next, extra);
 
     const prevCount = prev.selectedDates?.length || 0;
     const hadFocus = this._calendarEl?.contains(this.shadowRoot.activeElement);
     this._state = next;
     this._inputError = '';
+    this._fallbackAttrVal = null;
     this._render();
     // The popup stays open for the time: keep keyboard focus on the grid.
     if (prev.timeMode && hadFocus) this._focusCurrentCell();
     this._updateFormValue();
     this._updateExternalInput();
     this._announceSelection(date, type === 'multiple' && this._state.selectedDates.length < prevCount);
-
-    const detail = this._buildDetail();
-    this._emit('intl-select', detail);
-    this._emit('intl-change', detail);
+    this._emitSelection(prevValue);
 
     // Close once the selection is complete: not for multiple, nor after a
     // range's first click (or its cancel), nor while a time is still to be
     // set (Done closes). Small delay for visual feedback.
     const complete = !prev.timeMode && type !== 'multiple' && (type !== 'range' || this._state.rangeEnd);
+    clearTimeout(this._selectCloseTimer);
     if (complete && !this._state.inline) {
-      setTimeout(() => this._closeCalendar(), CLOSE_DELAY);
+      this._selectCloseTimer = setTimeout(() => this._closeCalendar(), CLOSE_DELAY);
     }
   }
 
@@ -1753,6 +1811,7 @@ class IntlDatepicker extends HTMLElementBase {
     }
 
     if (action === 'close') {
+      e.stopPropagation();
       this._closeCalendar();
       return;
     }
@@ -1768,6 +1827,36 @@ class IntlDatepicker extends HTMLElementBase {
     }
     if (e.key !== 'PageUp' && e.key !== 'PageDown') {
       this._stabilizeMultiMonthView(oldView);
+    }
+
+    const s = this._state;
+    const sameView = firstOfView(s).compare(oldView) === 0;
+    const focusIso = toISO(s.focusedDate);
+    const nextBtn = sameView && (
+      this._calendarEl.querySelector(`.idp-day:not(.outside)[data-iso="${focusIso}"]`)
+      || this._calendarEl.querySelector(`.idp-day[data-iso="${focusIso}"]`)
+    );
+    const trackPreview = (s.type === 'week' && !s.rangeStart) || hasPendingStart(s);
+
+    if (nextBtn) {
+      // Same visible month(s): move roving tabindex in place without rebuilding DOM.
+      const prevBtn = this._calendarEl.querySelector('.idp-day[tabindex="0"]');
+      if (prevBtn && prevBtn !== nextBtn) prevBtn.tabIndex = -1;
+      nextBtn.tabIndex = 0;
+      nextBtn.focus();
+      if (trackPreview) {
+        const hoveredDate = nextBtn.getAttribute('aria-disabled') === 'true' ? null : s.focusedDate;
+        this._state = updateState(s, { hoveredDate });
+        this._updateHoverHighlight();
+      }
+      return;
+    }
+
+    if (trackPreview) {
+      const invalid = hasPendingStart(s)
+        ? !!rangeError(s, s.rangeStart, s.focusedDate)
+        : isDateDisabled(s, s.focusedDate);
+      this._state = updateState(s, { hoveredDate: invalid ? null : s.focusedDate });
     }
     this._renderCalendarContent();
     this._focusCurrentCell();
@@ -1803,6 +1892,7 @@ class IntlDatepicker extends HTMLElementBase {
         return;
       case 'Escape':
         e.preventDefault();
+        e.stopPropagation();
         if (this._state.type === 'month' || this._state.type === 'year') {
           this._closeCalendar();
         } else {
@@ -1895,7 +1985,8 @@ class IntlDatepicker extends HTMLElementBase {
     const openEvent = new CustomEvent('intl-open', { bubbles: true, composed: true, cancelable: true });
     if (!this.dispatchEvent(openEvent)) return;
 
-    // Cancel any in-progress close animation
+    // Cancel any in-progress close animation or pending post-select close
+    clearTimeout(this._selectCloseTimer);
     if (this._animatingClose) this._finishClose();
 
     // Close other open instances
@@ -1939,6 +2030,7 @@ class IntlDatepicker extends HTMLElementBase {
   }
 
   _closeCalendar() {
+    clearTimeout(this._selectCloseTimer);
     if (!this._state.isOpen || this._state.inline) return;
 
     // Dispatch cancelable intl-close event
@@ -2033,19 +2125,20 @@ class IntlDatepicker extends HTMLElementBase {
       // Only open on keyboard/programmatic focus — mouse clicks handled via click handler
       const byMouse = this._mouseActivated;
       this._mouseActivated = false;
-      if (byMouse || this._isDisabled() || this._state.isOpen || this._closingCalendar) return;
+      if (byMouse || this._isLocked() || this._state.isOpen || this._closingCalendar) return;
       this._openCalendar();
     };
     this._boundExternalClick = () => {
       this._mouseActivated = false;
-      if (this._isDisabled()) return;
+      if (this._isLocked()) return;
       this._state.isOpen ? this._closeCalendar() : this._openCalendar();
     };
     input.addEventListener('mousedown', this._boundExternalMousedown);
     input.addEventListener('click', this._boundExternalClick);
     input.addEventListener('focus', this._boundExternalFocus);
 
-    // If the external input has a value, try to parse it
+    // Sync initial value: external input → picker if only external has one,
+    // or picker → external input if the host started with a value.
     if (input.value && !this.value) {
       const parsed = this._parseTyped(input.value);
       if (parsed) {
@@ -2056,6 +2149,8 @@ class IntlDatepicker extends HTMLElementBase {
         this._updateFormValue();
         this._updateExternalInput();
       }
+    } else if (this.value) {
+      this._updateExternalInput();
     }
   }
 
@@ -2107,9 +2202,9 @@ class IntlDatepicker extends HTMLElementBase {
 
   // --- Formatting ---
 
-  _formatDayLabel(date) {
+  _formatDayLabel(date, native) {
     try {
-      return this._fmt.dayLabel.format(calendarDateToNative(date));
+      return this._fmt.dayLabel.format(native || calendarDateToNative(date));
     } catch {
       return `${date.day}`;
     }
@@ -2164,6 +2259,12 @@ class IntlDatepicker extends HTMLElementBase {
       this._positionCleanup();
       this._positionCleanup = null;
     }
+  }
+
+  _emitSelection(prevValue) {
+    const detail = this._buildDetail();
+    this._emit('intl-select', detail);
+    if (detail.value !== prevValue) this._emit('intl-change', detail);
   }
 
   _emit(name, detail) {

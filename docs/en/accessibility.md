@@ -32,16 +32,17 @@ The popup has dialog semantics and the inline panel has group semantics. Each da
 | Shift+PageUp / Shift+PageDown | Day grid | Previous / next year |
 | Enter / Space | Day, month, year cell | Select if allowed |
 | Arrow keys | Month/year view | Move among cells; three columns for months, four for years |
-| Escape | Popup | Close, including from a month/year view |
+| Escape | Day grid (popup) | Close the popup and return focus to the trigger |
+| Escape | Month/year view | Return to the day grid in date/range/week/multiple pickers; close the popup in month/year pickers |
 | Tab / Shift+Tab | Popup | Cycle focus within popup controls |
 
-Day-grid movement clamps focus to min/max. Disabled days may remain focusable so pressing Enter can announce why they are unavailable. Hover does not commit a range or change the selected-state announcement. Inline panels do not trap Tab and do not close with Escape. In an inline date picker, Escape from a month/year cell returns to the day view. In a popup, the document Escape handler also closes the panel.
+Day-grid movement clamps focus to min/max and previews pending ranges or weeks as you move across cells. Disabled days may remain focusable so pressing Enter can announce why they are unavailable. Hover and keyboard preview do not commit a range or change the selected-state announcement. Inline panels do not trap Tab and do not close with Escape. In both popup and inline date pickers, Escape from a month or year cell returns to the day grid first; pressing Escape again closes a popup.
 
 When a popup closes, focus returns to the trigger if it is still within the picker. If focus has already moved elsewhere, the component does not pull it back. An application that cancels `intl-close` must provide another usable dismissal path.
 
 ## Typing dates
 
-`allow-input` enables typing in the built-in or slotted input. Text is committed on Enter or on blur out of the component. A format hint is shown; invalid text stays visible with an error until corrected or cleared, and contributes `badInput` validity.
+`allow-input` enables typing in the built-in or slotted input. Text is committed on Enter or on blur out of the component. A format hint is shown; invalid text stays visible with an error (`badInput` validity) that clears as soon as you edit or clear the field.
 
 Input segments are interpreted in the active calendar. In a Persian picker, `۱۴۰۳/۰۱/۰۱` means the first day of year 1403 and selects ISO `2024-03-20`. This differs from programmatic `value`, which uses Gregorian ISO days.
 

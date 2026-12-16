@@ -120,7 +120,7 @@ Picking 16 March gives `2026-03-16T09:00`; choosing `30` in the minute menu give
 | Symptom | Check |
 | --- | --- |
 | Persian locale but Gregorian calendar | Import `/calendars/persian` and set `calendar="persian"` |
-| Persian month names but English buttons | Import `/labels/fa` before creating the element |
+| Persian month names but English buttons | Import `/labels/fa` (late imports also refresh mounted pickers) |
 | Unknown calendar warning | Use the module mapping in [installation](installation.md); variants share modules |
 | Bare import fails in an HTML file | Use a bundler, import map, or the documented ESM CDN example |
 | A new value is ignored | Match the picker type; non-Gregorian month/year needs an ISO day, not a short native year/month |
@@ -132,13 +132,13 @@ Picking 16 March gives `2026-03-16T09:00`; choosing `30` in the minute menu give
 | Calendar clipped without Popover | Avoid transformed/clipping ancestors or use `inline` |
 | JavaScript property does nothing | Only declared public setters work; use attributes for other settings |
 
-Malformed JSON attributes are ignored. Boolean attributes such as `required`, `disabled`, and `allow-input` are true when present, even with the text `"false"`. Do not rely on parsing to validate untrusted backend payloads: for example, ISO week 53 is not checked against the actual number of weeks in that year, and range parsing ignores extra slash-separated segments.
+Malformed JSON attributes are ignored. Boolean attributes such as `required`, `disabled`, and `allow-input` are true when present, even with the text `"false"`. Invalid ISO week numbers (such as week 53 in a 52-week year), extra slash-separated range segments, and invalid preset dates are rejected, though you should still validate submitted values on the server.
 
 ## Readonly and custom inputs
 
-Current readonly handling is incomplete for inline calendars, external `for` triggers, and direct `open()` calls: selection controls can remain usable. Use a static formatted value when you need a read-only presentation. `disabled` changes interaction and native submission semantics, so it is not an equivalent replacement for a read-only submitted field.
+`readonly` blocks interactive changes across popups, inline calendars, external `for` inputs, `open()`, presets, and time selects while keeping the field included in `FormData` and allowing programmatic `.value`/`setValue()` updates (like native inputs). `disabled` changes interaction and excludes the field from native submission, so it is not an equivalent replacement for a read-only submitted field.
 
-External and slotted inputs require application-owned state and accessibility wiring. Prefer the built-in input unless you need a custom trigger. Initial external text synchronization and `allow-input` behavior are described in [forms](forms.md#custom-inputs).
+External and slotted inputs require application-owned state and accessibility wiring. Prefer the built-in input unless you need a custom trigger. External input synchronization and `allow-input` behavior are described in [forms](forms.md#custom-inputs).
 
 ## Verify in your application
 

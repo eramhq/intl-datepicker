@@ -4,10 +4,12 @@ import {
   getWeeksInMonth,
   isSameMonth,
   isSameDay,
+  toCalendar,
 } from '@internationalized/date';
+import { getCalendar } from './locale.js';
 import {
   isDateDisabled, isInRange, isRangeEdge, getHoveredWeekBounds,
-  getRangeLimits, isRangeBlocked, firstOfView, toISO,
+  getRangeLimits, isRangeBlocked, firstOfView, toISO, formatGregISO,
 } from './state.js';
 import { calendarDateToNative } from '../utils/common.js';
 
@@ -28,14 +30,20 @@ export function generateMonthGrid(state) {
 
   const grid = [];
   let current = weekStart;
+  // Convert once per month and advance in lockstep so non-Gregorian calendars
+  // don't convert each day 3–5 times during grid generation and rendering.
+  let greg = toCalendar(weekStart, getCalendar('gregory'));
 
   for (let w = 0; w < totalWeeks; w++) {
     const week = [];
     for (let d = 0; d < 7; d++) {
+      const iso = formatGregISO(greg);
+      const native = new Date(greg.year, greg.month - 1, greg.day);
+      const dayOfWeek = native.getDay();
       const isSelected = selectedDate
         ? isSameDay(current, selectedDate)
         : (selectedDates && selectedDates.length > 0)
-          ? selectedDates.some(d => isSameDay(current, d))
+          ? selectedDates.some(x => isSameDay(current, x))
           : false;
       const { isStart, isEnd } = isRangeEdge(state, current, weekBounds);
       const isRangeBlockedCell = isRangeBlocked(state, current, limits);
@@ -43,11 +51,14 @@ export function generateMonthGrid(state) {
       week.push({
         date: current,
         day: current.day,
+        iso,
+        dayOfWeek,
+        native,
         isCurrentMonth: isSameMonth(current, firstOfMonth),
         isToday: isSameDay(current, state.today),
         isSelected,
         isFocused: isSameDay(current, focusedDate),
-        disabled: isDateDisabled(state, current),
+        disabled: isDateDisabled(state, current, iso, dayOfWeek),
         inRange: isInRange(state, current, weekBounds),
         isRangeStart: isStart,
         isRangeEnd: isEnd,
@@ -57,6 +68,7 @@ export function generateMonthGrid(state) {
       });
 
       current = current.add({ days: 1 });
+      greg = greg.add({ days: 1 });
     }
     grid.push(week);
   }
